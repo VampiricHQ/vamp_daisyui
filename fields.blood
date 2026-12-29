@@ -1,0 +1,106 @@
+namespace vamp_daisyui
+
+@derive(Copy, Eq)
+pub enum FieldKind { Text, Email, Password, OneTimeCode, Multiline, Checkbox(bool) }
+
+pub struct Field {
+    pub id: str
+    pub name: str
+    pub label: str
+    pub kind: FieldKind = .Text
+    pub value: str = ""
+    pub required: bool = false
+    pub hint: str = ""
+    pub error: Option<str> = .None
+}
+
+pub fn group(legend: str, controls: [html.Html]) -> html.Html {
+    html"""
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend">$legend</legend>
+          ${html.Html.concat(controls)}
+        </fieldset>
+        """
+}
+
+priv fn identifier(text: str) -> bool {
+    if text.is_empty() || text.len() > 64 { return false }
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if !std.text.is_ascii_alnum(b) && b != '-' && b != '_' { return false }
+    }
+    true
+}
+
+priv fn valid_name(name: str) -> bool {
+    if identifier(name) { return true }
+    if name.len() > 130 { return false }
+    let parts = name.split_once("[") ?? return false
+    let key = parts.after.strip_suffix("]") ?? return false
+    identifier(parts.before) && identifier(key)
+}
+
+priv fn control(spec: Field, invalid: bool, move attrs: html.Attrs) -> html.Html {
+    let id = spec.id
+    let name = spec.name
+    let classes = if invalid { "input input-error w-full" } else { "input w-full" }
+    match spec.kind {
+        .Text | .Email => {
+            let kind = if spec.kind == .Email { "email" } else { "text" }
+            html"""
+                <input id="$id" name="$name" class="$classes" type="$kind" value="${spec.value}" $attrs>
+                """
+        },
+        .Password => html"""
+            <input id="$id" name="$name" class="$classes" type="password" autocomplete="current-password" $attrs>
+            """,
+        .OneTimeCode => html"""
+            <input id="$id" name="$name" class="$classes" type="text" autocomplete="one-time-code" inputmode="numeric" $attrs>
+            """,
+        .Multiline => {
+            let area = if invalid { "textarea textarea-error w-full" } else { "textarea w-full" }
+            // HTML parsers discard the first newline following the opening tag.
+            let prefix = "\n"
+            html"""
+                <textarea id="$id" name="$name" class="$area" rows="4" $attrs>$prefix${spec.value}</textarea>
+                """
+        },
+        .Checkbox(checked) => {
+            let box = if invalid { "checkbox checkbox-error" } else { "checkbox" }
+            let state = attrs.flag("checked", checked)
+            html"""
+                <input id="$id" name="$name" class="$box" type="checkbox" value="true" $state>
+                """
+        },
+    }
+}
+
+/// Pass server validation separately from the value. Passwords and one-time codes ignore value.
+pub fn field(spec: Field) -> html.Html fails { ComponentError } {
+    if !identifier(spec.id) || !valid_name(spec.name) || spec.label.trim().is_empty() { fail .Field }
+    let id = spec.id
+    let attrs = html.Attrs.new().flag("required", spec.required)
+    let refs = ""
+    let hint = if spec.hint.trim().is_empty() { html.Html.empty() } else {
+        refs = "$id-hint"
+        html"""
+            <p id="$id-hint" class="label">${spec.hint}</p>
+            """
+    }
+    let error = if spec.error is .Some(message) {
+        if message.trim().is_empty() { fail ComponentError.Field }
+        attrs = attrs.set("aria-invalid", "true")
+        refs = if refs.is_empty() { "$id-error" } else { "$refs $id-error" }
+        html"""
+            <p id="$id-error" class="text-error">$message</p>
+            """
+    } else { html.Html.empty() }
+    if !refs.is_empty() { attrs = attrs.set("aria-describedby", refs) }
+    let input = control(spec, spec.error is .Some(_), move attrs)
+    html"""
+        <label for="$id" class="font-semibold">${spec.label}</label>
+        $input
+        $hint
+        $error
+        """
+}

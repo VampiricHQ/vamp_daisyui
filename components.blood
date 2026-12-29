@@ -1,0 +1,86 @@
+namespace vamp_daisyui
+
+@derive(Copy, Eq)
+pub enum ComponentError { Field, Table }
+
+@derive(Copy, Eq)
+pub enum Button { Default, Primary, Secondary, Danger, Ghost }
+
+@derive(Copy, Eq)
+pub enum Tone { Default, Info, Success, Warning, Error }
+
+@derive(Copy)
+pub struct SubmitOptions { pub disabled: bool = false }
+
+@derive(Copy)
+pub struct TableOptions { pub zebra: bool = false }
+
+pub fn submit(label: str, style: Button = .Default, options: SubmitOptions = .{}) -> html.Html {
+    let classes = match style {
+        .Default => "btn",
+        .Primary => "btn btn-primary",
+        .Secondary => "btn btn-secondary",
+        .Danger => "btn btn-error",
+        .Ghost => "btn btn-ghost",
+    }
+    let attrs = html.Attrs.new().flag("disabled", options.disabled)
+    html"""
+        <button type="submit" class="$classes" $attrs>$label</button>
+        """
+}
+
+pub fn alert(message: str, tone: Tone = .Default) -> html.Html {
+    let classes = match tone {
+        .Default => "alert",
+        .Info => "alert alert-info",
+        .Success => "alert alert-success",
+        .Warning => "alert alert-warning",
+        .Error => "alert alert-error",
+    }
+    html"""
+        <div role="alert" class="$classes"><span>$message</span></div>
+        """
+}
+
+pub fn badge(label: str, tone: Tone = .Default) -> html.Html {
+    let classes = match tone {
+        .Default => "badge",
+        .Info => "badge badge-info",
+        .Success => "badge badge-success",
+        .Warning => "badge badge-warning",
+        .Error => "badge badge-error",
+    }
+    html"""
+        <span class="$classes">$label</span>
+        """
+}
+
+/// Pass only authorized, preformatted cell text. Empty results keep their caption and headings.
+pub fn table(caption: str, headings: [str], rows: [Vec<str>], options: TableOptions = .{})
+    -> html.Html fails { ComponentError } {
+    if caption.trim().is_empty() || headings.is_empty() { fail .Table }
+    let columns: Vec<html.Html> = []
+    for title in headings {
+        if title.trim().is_empty() { fail .Table }
+        columns.push(html"""
+            <th scope="col">$title</th>
+            """)
+    }
+    let body: Vec<html.Html> = []
+    for row in rows {
+        if row.len() != headings.len() { fail .Table }
+        let cells: Vec<html.Html> = []
+        for cell in row { cells.push(html"<td>$cell</td>") }
+        body.push(html"<tr>${html.Html.concat(cells)}</tr>")
+    }
+    let classes = if options.zebra { "table table-zebra" } else { "table" }
+    html"""
+        <div class="overflow-x-auto">
+          <table class="$classes">
+            <caption>$caption</caption>
+            <thead><tr>${html.Html.concat(columns)}</tr></thead>
+            <tbody>${html.Html.concat(body)}</tbody>
+          </table>
+        </div>
+        """
+}

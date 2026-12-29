@@ -1,0 +1,117 @@
+namespace vamp_daisyui
+
+test "invalid fields link a real label, help text and server error without reflecting markup" {
+    let title = field(.{ id: "event-title", name: "event[title]", label: "Event <title>",
+        value: "A \"thing\" & <ice>", required: true, hint: "Display & share",
+        error: .Some("Missing <title>") })?
+    let markup = title.as_str()
+    assert markup.contains("for=\"event-title\"") && markup.contains("Event &lt;title&gt;")
+    assert markup.count("id=\"event-title\"") == 1 && markup.contains("name=\"event[title]\"")
+    assert markup.contains("class=\"input input-error w-full\"") && markup.contains("required")
+    assert markup.contains("value=\"A &quot;thing&quot; &amp; &lt;ice&gt;\"")
+    assert markup.contains("aria-invalid=\"true\"")
+    assert markup.contains("aria-describedby=\"event-title-hint event-title-error\"")
+    assert markup.contains("id=\"event-title-hint\"") && markup.contains("Display &amp; share")
+    assert markup.contains("id=\"event-title-error\"") && markup.contains("Missing &lt;title&gt;")
+    assert !markup.contains("<title>") && !markup.contains("&amp;lt;")
+}
+
+test "optional controls have no phantom errors or descriptions" {
+    let email = field(.{ id: "mail", name: "email", label: "Email", kind: .Email })?
+    assert email.as_str().contains("type=\"email\"") && email.as_str().contains("class=\"input w-full\"")
+    for omitted in ["required", "aria-invalid", "aria-describedby", "-hint", "-error"] {
+        assert !email.as_str().contains(omitted)
+    }
+    let hinted = field(.{ id: "name", name: "name", label: "Name", hint: "Public" })?
+    assert hinted.as_str().contains("aria-describedby=\"name-hint\"")
+    let invalid = field(.{ id: "name", name: "name", label: "Name", error: .Some("Missing") })?
+    assert invalid.as_str().contains("aria-describedby=\"name-error\"")
+}
+
+test "passwords and one-time codes are never echoed into value attributes" {
+    let pass = field(.{ id: "password", name: "proof", label: "Password", kind: .Password, value: "ignored" })?
+    let otp = field(.{ id: "code", name: "otp", label: "Code", kind: .OneTimeCode, value: "ignored",
+        required: true, error: .Some("Try again") })?
+    assert pass.as_str().contains("type=\"password\"") && pass.as_str().contains("autocomplete=\"current-password\"")
+    assert otp.as_str().contains("type=\"text\"") && otp.as_str().contains("inputmode=\"numeric\"")
+    assert otp.as_str().contains("autocomplete=\"one-time-code\"") && otp.as_str().contains("required")
+    for control in [pass, otp] {
+        assert !control.as_str().contains("value=") && !control.as_str().contains("ignored")
+    }
+}
+
+test "textareas retain a leading blank line and checkbox forms post true only when checked" {
+    let message = field(.{ id: "body", name: "body", label: "Body", kind: .Multiline,
+        value: "\n</textarea><script>", error: .Some("Check the body") })?
+    assert message.as_str().contains(">\n\n&lt;/textarea&gt;&lt;script&gt;</textarea>")
+    assert message.as_str().contains("textarea textarea-error w-full")
+    let yes = field(.{ id: "active", name: "active", label: "Active", kind: .Checkbox(true) })?
+    let no = field(.{ id: "active", name: "active", label: "Active", kind: .Checkbox(false) })?
+    assert yes.as_str().contains("class=\"checkbox\"") && yes.as_str().contains("value=\"true\"")
+    assert yes.as_str().contains("checked") && !no.as_str().contains("checked")
+}
+
+test "malformed field contracts are rejected before rendering" {
+    for bad in ["", "two names", "x\"y", "x<y", std.text.repeat("x", 65)] {
+        assert (try field(.{ id: bad.clone(), name: "title", label: "Title" })) is .Err(.Field)
+        assert (try field(.{ id: "title", name: bad.clone(), label: "Title" })) is .Err(.Field)
+    }
+    for bad in ["event[]", "[title]", "name[title", "a[b]c", "name[x][y]"] {
+        assert (try field(.{ id: "title", name: bad.clone(), label: "Title" })) is .Err(.Field)
+    }
+    assert (try field(.{ id: "title", name: "title", label: " " })) is .Err(.Field)
+    assert (try field(.{ id: "title", name: "title", label: "Title", error: .Some(" ") })) is .Err(.Field)
+}
+
+test "a group retains typed controls and escapes the legend once" {
+    let control = field(.{ id: "title", name: "title", label: "Title" })?
+    let form = group("<Name>", [control, submit("Save & send", .Primary)])
+    assert form.as_str().contains("<fieldset class=\"fieldset\">")
+    assert form.as_str().contains("<legend class=\"fieldset-legend\">&lt;Name&gt;</legend>")
+    assert form.as_str().contains("<input") && form.as_str().contains("Save &amp; send")
+    assert form.as_str().contains("btn btn-primary")
+}
+
+test "buttons default to normal submit behavior and use native disabled semantics" {
+    let ordinary = submit("<Save>")
+    assert ordinary.as_str().contains("class=\"btn\"") && ordinary.as_str().contains("type=\"submit\"")
+    assert ordinary.as_str().contains("&lt;Save&gt;") && !ordinary.as_str().contains("disabled")
+    let danger = submit("Delete", .Danger, disabled: true)
+    assert danger.as_str().contains("btn btn-error") && danger.as_str().contains("disabled")
+    assert submit("Other", .Secondary).as_str().contains("btn btn-secondary")
+    assert submit("Back", .Ghost).as_str().contains("btn btn-ghost")
+}
+
+test "alerts announce feedback and badges escape status text" {
+    let text = "<strong>New</strong>"
+    for tone in [Tone.Default, Tone.Info, Tone.Success, Tone.Warning, Tone.Error] {
+        let message = alert(text, tone)
+        let state = badge(text, tone)
+        assert message.as_str().contains("role=\"alert\"") && message.as_str().contains("&lt;strong&gt;")
+        assert state.as_str().contains("&lt;strong&gt;") && !state.as_str().contains("<strong>")
+    }
+    assert alert("Saved", .Success).as_str().contains("alert alert-success")
+    assert badge("Late", .Warning).as_str().contains("badge badge-warning")
+    assert alert("Error", .Error).as_str().contains("alert alert-error")
+    assert badge("Info", .Info).as_str().contains("badge badge-info")
+}
+
+test "tables preserve captions, column headers, escaped cells and empty result sets" {
+    let rows: Vec<Vec<str>> = [["<Event>", "4"], ["A & B", "0"]]
+    let result = table("Events & guests", ["<Name>", "Guests"], rows, zebra: true)?
+    let markup = result.as_str()
+    assert markup.contains("overflow-x-auto") && markup.contains("table table-zebra")
+    assert markup.contains("<caption>Events &amp; guests</caption>")
+    assert markup.contains("<th scope=\"col\">&lt;Name&gt;</th>")
+    assert markup.contains("<td>&lt;Event&gt;</td>") && markup.contains("<td>A &amp; B</td>")
+    assert markup.count("<tr>") == 3 && markup.count("<td>") == 4
+    assert table("Events", ["Name"], [])?.as_str().contains("<tbody></tbody>")
+}
+
+test "tables reject ambiguous headers and ragged rows" {
+    assert (try table(" ", ["Name"], [])) is .Err(.Table)
+    assert (try table("Events", [], [])) is .Err(.Table)
+    assert (try table("Events", ["  "], [])) is .Err(.Table)
+    assert (try table("Events", ["Name", "Guests"], [["Event"]])) is .Err(.Table)
+    assert (try table("Events", ["Name"], [["Event", "4"]])) is .Err(.Table)
+}
