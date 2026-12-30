@@ -7,7 +7,7 @@ Render native form controls, status messages and tables with daisyUI 5 from Bloo
 In a Vampiric app on Blood 0.0.24, add the package and check the app.
 
 ```sh
-blood pkg add github:maplepreneur/vamp_daisyui@v0.0.1
+blood pkg add github:VampiricHQ/vamp_daisyui@v0.0.1
 vamp check
 vamp test
 ```
