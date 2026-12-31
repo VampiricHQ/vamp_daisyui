@@ -1,0 +1,5 @@
+namespace vamp_daisyui.setup
+
+pub const SUMMARY: str = ""
+
+// The CLI plans CSS edits during install. The app builds its own stylesheet.

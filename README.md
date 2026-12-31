@@ -4,6 +4,8 @@ Render native form controls, status messages and tables with daisyUI 5 from Bloo
 
 ## Install
 
+The CLI skips the [local setup](https://github.com/VampiricHQ/web/blob/main/CONTRIBUTING.md#extension-setup) prompt because [setup.blood](setup.blood) declares no tasks. Use `vamp add daisyui --dry-run` to preview the CSS recipe changes before installation. Recompile the stylesheet with your own Tailwind workflow.
+
 In a Vampiric app on Blood 0.0.24, add the package and check the app.
 
 ```sh
